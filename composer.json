@@ -30,7 +30,7 @@
 		"symfony/event-dispatcher": "^8.1",
 		"symfony/http-kernel": "^8.1",
 		"symfony/lock": "^8.1",
-		"symfony/messenger": "^8.1",
+		"symfony/messenger": "^8.2",
 		"symfony/polyfill-php86": "^1.43",
 		"symfony/scheduler": "^8.1",
 		"symfony/serializer": "^8.1",

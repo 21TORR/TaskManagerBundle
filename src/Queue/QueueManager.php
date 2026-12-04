@@ -5,7 +5,6 @@ namespace Torr\TaskManager\Queue;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Stamp\RedeliveryStamp;
 use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
-use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Messenger\Transport\Receiver\ListableReceiverInterface;
 use Symfony\Component\Messenger\Transport\Receiver\MessageCountAwareInterface;
 use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
@@ -160,7 +159,7 @@ final readonly class QueueManager
 		$totalCount = $receiver instanceof MessageCountAwareInterface
 			? $receiver->getMessageCount()
 			: null;
-		$supportsListing = $receiver instanceof ListableReceiverInterface || $receiver instanceof InMemoryTransport;
+		$supportsListing = $receiver instanceof ListableReceiverInterface;
 		$envelopes = [];
 
 		if ($supportsListing && $limit > 0 && 0 !== $totalCount)
@@ -188,10 +187,9 @@ final readonly class QueueManager
 	 */
 	private function listEnvelopes (ReceiverInterface $receiver, int $limit) : array
 	{
-		// the in-memory transport returns the queued messages without consuming them
-		$envelopes = $receiver instanceof InMemoryTransport
-			? $receiver->get($limit)
-			: ($receiver instanceof ListableReceiverInterface ? $receiver->all($limit) : []);
+		$envelopes = $receiver instanceof ListableReceiverInterface
+			? $receiver->all($limit)
+			: [];
 
 		return iterator_to_array($envelopes, false);
 	}
@@ -210,19 +208,6 @@ final readonly class QueueManager
 			return null !== $envelope && $this->getTransportMessageId($envelope) === $id->transportMessageId
 				? $envelope
 				: null;
-		}
-
-		if ($receiver instanceof InMemoryTransport)
-		{
-			foreach ($receiver->get(\PHP_INT_MAX) as $envelope)
-			{
-				if ($this->getTransportMessageId($envelope) === $id->transportMessageId)
-				{
-					return $envelope;
-				}
-			}
-
-			return null;
 		}
 
 		throw new UnsupportedQueueOperationException(\sprintf(
