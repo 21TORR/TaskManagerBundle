@@ -147,7 +147,7 @@ final class QueueManagerTest extends TestCase
 		$listing = $manager->getQueuedTasksOfQueue("app", 2);
 
 		self::assertTrue($listing->supportsListing);
-		self::assertNull($listing->totalCount);
+		self::assertSame(3, $listing->totalCount);
 		self::assertTrue($listing->hasMore);
 		self::assertSame(["First", "Second"], array_map(static fn ($task) => $task->label, $listing->tasks));
 
