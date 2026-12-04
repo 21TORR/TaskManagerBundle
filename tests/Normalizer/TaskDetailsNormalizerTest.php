@@ -2,6 +2,7 @@
 
 namespace Tests\Torr\TaskManager\Normalizer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Envelope;
@@ -11,6 +12,7 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Exception\NotEncodableValueException;
 use Symfony\Component\Serializer\SerializerInterface;
 use Torr\TaskManager\Entity\TaskLog;
+use Torr\TaskManager\Exception\Log\TaskDeserializationFailedException;
 use Torr\TaskManager\Normalizer\TaskDetailsNormalizer;
 use Torr\TaskManager\Task\Task;
 use Torr\TaskManager\Task\TaskMetaData;
@@ -147,21 +149,38 @@ final class TaskDetailsNormalizerTest extends TestCase
 		self::assertNull($result);
 	}
 
-	public function testDeserializeLogsErrorAndReturnsNullOnSerializerException () : void
+	/**
+	 * @return iterable<string, array{\Throwable}>
+	 */
+	public static function provideDeserializeLogsAndThrowsOnError () : iterable
+	{
+		yield "serializer exception" => [new NotEncodableValueException("bad json")];
+		yield "type error" => [new \TypeError("invalid argument type")];
+	}
+
+	#[DataProvider("provideDeserializeLogsAndThrowsOnError")]
+	public function testDeserializeLogsAndThrowsOnError (\Throwable $error) : void
 	{
 		$task = $this->createTask();
 		$log = new TaskLog($task, "my-uuid");
 		$log->setTaskDetails(["task" => "invalid-json"]);
 
 		$serializer = self::createStub(SerializerInterface::class);
-		$serializer->method("deserialize")->willThrowException(new NotEncodableValueException("bad json"));
+		$serializer->method("deserialize")->willThrowException($error);
 
 		$logger = $this->createMock(LoggerInterface::class);
 		$logger->expects(self::once())->method("error");
 
-		$result = $this->createNormalizer($serializer, $logger)->deserializeTask($log);
-
-		self::assertNull($result);
+		try
+		{
+			$this->createNormalizer($serializer, $logger)->deserializeTask($log);
+			self::fail("Expected exception was not thrown.");
+		}
+		catch (TaskDeserializationFailedException $exception)
+		{
+			self::assertSame($log, $exception->log);
+			self::assertSame($error, $exception->getPrevious());
+		}
 	}
 
 	// endregion
