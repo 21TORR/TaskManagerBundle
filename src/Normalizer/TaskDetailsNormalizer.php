@@ -7,9 +7,9 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
-use Symfony\Component\Serializer\Exception\ExceptionInterface as SerializerException;
 use Symfony\Component\Serializer\SerializerInterface;
 use Torr\TaskManager\Entity\TaskLog;
+use Torr\TaskManager\Exception\Log\TaskDeserializationFailedException;
 use Torr\TaskManager\Task\Task;
 
 /**
@@ -51,6 +51,8 @@ final readonly class TaskDetailsNormalizer
 
 	/**
 	 * Deserializes the task object stored in the given log entry.
+	 *
+	 * @throws TaskDeserializationFailedException
 	 */
 	public function deserializeTask (TaskLog $log) : ?Task
 	{
@@ -64,10 +66,8 @@ final readonly class TaskDetailsNormalizer
 		try
 		{
 			$task = $this->serializer->deserialize($serialized, $log->taskClass, JsonEncoder::FORMAT);
-
-			return $task instanceof Task ? $task : null;
 		}
-		catch (SerializerException $exception)
+		catch (\Throwable $exception)
 		{
 			$this->logger->error("Failed to deserialize task of class '{taskClass}' from log entry #{logId}: {message}", [
 				"taskClass" => $log->taskClass,
@@ -76,7 +76,9 @@ final readonly class TaskDetailsNormalizer
 				"exception" => $exception,
 			]);
 
-			return null;
+			throw new TaskDeserializationFailedException($log, $exception);
 		}
+
+		return $task instanceof Task ? $task : null;
 	}
 }

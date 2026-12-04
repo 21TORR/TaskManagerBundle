@@ -1,3 +1,9 @@
+5.4.0
+=====
+
+* (improvement) `TaskDetailsNormalizer::deserializeTask()` logs the error and throws a `TaskDeserializationFailedException` if the task can't be deserialized, instead of returning `null`. All errors are now caught, not only serializer exceptions.
+
+
 5.3.1
 =====
 
