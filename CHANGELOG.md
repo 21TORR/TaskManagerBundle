@@ -1,7 +1,7 @@
 5.3.1
 =====
 
-* (improvement) Require Symfony Messenger 8.2 and use its native listing and counting of the in-memory transport.
+* (internal) Require Symfony Messenger 8.2 and use its native listing and counting of the in-memory transport.
 
 
 5.3.0
