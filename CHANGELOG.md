@@ -1,3 +1,9 @@
+5.5.0
+=====
+
+* (feature) Support wildcards in `task_manager.autoinstall_on_buses`: `*` adds the middleware to all buses, `test.*` to all buses starting with `test.`.
+
+
 5.4.0
 =====
 

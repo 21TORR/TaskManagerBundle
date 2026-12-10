@@ -21,6 +21,7 @@ final class TaskManagerBundleConfigurationTest extends TestCase
 		yield "null" => [["autoinstall_on_buses" => null], []];
 		yield "empty" => [["autoinstall_on_buses" => []], []];
 		yield "explicit" => [["autoinstall_on_buses" => ["command.bus", "default"]], ["command.bus", "default"]];
+		yield "wildcards" => [["autoinstall_on_buses" => ["test.*", "*"]], ["test.*", "*"]];
 	}
 
 	/**

@@ -24,7 +24,7 @@ final class TaskManagerBundleConfiguration implements ConfigurationInterface
 					->scalarPrototype()->end()
 				->end()
 				->arrayNode("autoinstall_on_buses")
-					->info("The messenger buses (service ids) to automatically add the task log middleware to. `default` is the default bus. Pass an empty list or `null` to disable the automatic installation.")
+					->info("The messenger buses (service ids) to automatically add the task log middleware to. `default` is the default bus. Use `*` as wildcard, e.g. `*` for all buses or `test.*` for all buses starting with `test.`. Pass an empty list or `null` to disable the automatic installation.")
 					->treatNullLike([])
 					->defaultValue(["default"])
 					->scalarPrototype()->end()
