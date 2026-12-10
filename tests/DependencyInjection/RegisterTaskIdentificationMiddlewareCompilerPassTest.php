@@ -4,7 +4,6 @@ namespace Tests\Torr\TaskManager\DependencyInjection;
 
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Reference;
 use Torr\TaskManager\DependencyInjection\RegisterTaskIdentificationMiddlewareCompilerPass;
 use Torr\TaskManager\Identification\TaskIdentificationMiddleware;
@@ -203,9 +202,14 @@ final class RegisterTaskIdentificationMiddlewareCompilerPassTest extends TestCas
 
 	public function testUnknownBus () : void
 	{
-		$this->expectException(InvalidArgumentException::class);
-		$this->expectExceptionMessage("unknown bus 'missing.bus'");
+		$container = $this->process(["missing.bus", "query.bus"]);
 
-		$this->process(["missing.bus"]);
+		self::assertSame(array_column(self::DEFAULT_MIDDLEWARE, "id"), $this->getMiddlewareIds($container, "command.bus"));
+		self::assertContains("task_manager.middleware.task_identification.query.bus", $this->getMiddlewareIds($container, "query.bus"));
+		self::assertFalse($container->hasDefinition("task_manager.middleware.task_identification.missing.bus"));
+		self::assertStringContainsString(
+			"unknown bus 'missing.bus', skipping it",
+			implode("\n", $container->getCompiler()->getLog()),
+		);
 	}
 }

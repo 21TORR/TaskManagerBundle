@@ -167,6 +167,7 @@ final class RegisterTaskIdentificationMiddlewareCompilerPass implements Compiler
 	 *
 	 * A `*` in the bus matches any characters, e.g. `*` matches all buses and `test.*` all buses starting with `test.`.
 	 * Patterns only match buses configured via `framework.messenger.buses` and may match no bus at all.
+	 * Unknown buses are skipped and only logged in the container compile log.
 	 *
 	 * @return list<string>
 	 */
@@ -190,13 +191,16 @@ final class RegisterTaskIdentificationMiddlewareCompilerPass implements Compiler
 			));
 		}
 
+		// unknown buses are allowed, as buses may only exist in some environments
 		if (!\in_array($bus, $busIds, true))
 		{
-			throw new InvalidArgumentException(\sprintf(
-				"Can't automatically add the task manager middleware to the unknown bus '%s'. Available buses: '%s'.",
+			$container->log($this, \sprintf(
+				"Can't automatically add the task manager middleware to the unknown bus '%s', skipping it. Available buses: '%s'.",
 				$bus,
 				implode("', '", [self::DEFAULT_BUS_KEYWORD, ...$busIds]),
 			));
+
+			return [];
 		}
 
 		return [$bus];
