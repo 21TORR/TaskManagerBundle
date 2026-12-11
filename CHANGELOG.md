@@ -1,3 +1,10 @@
+5.5.0
+=====
+
+* (feature) Support wildcards in `task_manager.autoinstall_on_buses`: `*` adds the middleware to all buses, `test.*` to all buses starting with `test.`.
+* (improvement) Unknown buses in `task_manager.autoinstall_on_buses` are skipped and logged in the container compile log, instead of throwing an exception.
+
+
 5.4.0
 =====
 

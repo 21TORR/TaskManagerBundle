@@ -20,6 +20,7 @@ final class RegisterTaskIdentificationMiddlewareCompilerPass implements Compiler
 	public const string BUSES_PARAMETER = ".task_manager.autoinstall_on_buses";
 	private const string DEFAULT_BUS_KEYWORD = "default";
 	private const string DEFAULT_BUS_ALIAS = "messenger.default_bus";
+	private const string WILDCARD = "*";
 
 	/**
 	 * @inheritDoc
@@ -40,9 +41,19 @@ final class RegisterTaskIdentificationMiddlewareCompilerPass implements Compiler
 		$buses = $container->getParameter(self::BUSES_PARAMETER);
 		$container->getParameterBag()->remove(self::BUSES_PARAMETER);
 
-		foreach (array_unique($buses) as $bus)
+		$busIds = [];
+
+		foreach ($buses as $bus)
 		{
-			$this->registerOnBus($container, $this->resolveBusId($container, $bus));
+			foreach ($this->resolveBusIds($container, $bus) as $busId)
+			{
+				$busIds[] = $busId;
+			}
+		}
+
+		foreach (array_unique($busIds) as $busId)
+		{
+			$this->registerOnBus($container, $busId);
 		}
 	}
 
@@ -152,25 +163,46 @@ final class RegisterTaskIdentificationMiddlewareCompilerPass implements Compiler
 	}
 
 	/**
+	 * Resolves the configured bus to the bus service ids.
+	 *
+	 * A `*` in the bus matches any characters, e.g. `*` matches all buses and `test.*` all buses starting with `test.`.
+	 * Patterns only match buses configured via `framework.messenger.buses` and may match no bus at all.
+	 * Unknown buses are skipped and only logged in the container compile log.
+	 *
+	 * @return list<string>
 	 */
-	private function resolveBusId (ContainerBuilder $container, string $bus) : string
+	private function resolveBusIds (ContainerBuilder $container, string $bus) : array
 	{
 		if (self::DEFAULT_BUS_KEYWORD === $bus && $container->hasAlias(self::DEFAULT_BUS_ALIAS))
 		{
-			return (string) $container->getAlias(self::DEFAULT_BUS_ALIAS);
+			return [(string) $container->getAlias(self::DEFAULT_BUS_ALIAS)];
 		}
 
 		$busIds = array_keys($container->findTaggedServiceIds("messenger.bus"));
 
-		if (!\in_array($bus, $busIds, true))
+		if (str_contains($bus, self::WILDCARD))
 		{
-			throw new InvalidArgumentException(\sprintf(
-				"Can't automatically add the task manager middleware to the unknown bus '%s'. Available buses: '%s'.",
-				$bus,
-				implode("', '", [self::DEFAULT_BUS_KEYWORD, ...$busIds]),
+			$pattern = \sprintf("~^%s$~", str_replace(preg_quote(self::WILDCARD, "~"), ".*", preg_quote($bus, "~")));
+
+			return array_values(array_filter(
+				$busIds,
+				static fn (string $busId) => 1 === preg_match($pattern, $busId)
+					&& $container->hasParameter("{$busId}.middleware"),
 			));
 		}
 
-		return $bus;
+		// unknown buses are allowed, as buses may only exist in some environments
+		if (!\in_array($bus, $busIds, true))
+		{
+			$container->log($this, \sprintf(
+				"Can't automatically add the task manager middleware to the unknown bus '%s', skipping it. Available buses: '%s'.",
+				$bus,
+				implode("', '", [self::DEFAULT_BUS_KEYWORD, ...$busIds]),
+			));
+
+			return [];
+		}
+
+		return [$bus];
 	}
 }

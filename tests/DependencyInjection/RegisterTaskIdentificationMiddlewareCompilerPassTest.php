@@ -4,7 +4,6 @@ namespace Tests\Torr\TaskManager\DependencyInjection;
 
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Reference;
 use Torr\TaskManager\DependencyInjection\RegisterTaskIdentificationMiddlewareCompilerPass;
 use Torr\TaskManager\Identification\TaskIdentificationMiddleware;
@@ -156,11 +155,61 @@ final class RegisterTaskIdentificationMiddlewareCompilerPassTest extends TestCas
 		self::assertFalse($container->hasDefinition("task_manager.middleware.task_identification.query.bus"));
 	}
 
+	public function testWildcardAllBuses () : void
+	{
+		$container = $this->process(["*", "default"]);
+
+		foreach (["command.bus", "query.bus"] as $busId)
+		{
+			self::assertSame(
+				1,
+				array_count_values($this->getMiddlewareIds($container, $busId))["task_manager.middleware.task_identification.{$busId}"] ?? 0,
+			);
+		}
+	}
+
+	public function testWildcardPrefix () : void
+	{
+		$container = new ContainerBuilder();
+
+		foreach (["test.command", "test.query", "command.test.bus", "testbus"] as $busId)
+		{
+			$container->register($busId)->addTag("messenger.bus");
+			$container->setParameter("{$busId}.middleware", self::DEFAULT_MIDDLEWARE);
+		}
+
+		// not configured via the framework bundle, so not matched by a pattern
+		$container->register("test.custom")->addTag("messenger.bus");
+
+		$container->setParameter(RegisterTaskIdentificationMiddlewareCompilerPass::BUSES_PARAMETER, ["test.*"]);
+
+		(new RegisterTaskIdentificationMiddlewareCompilerPass())->process($container);
+
+		self::assertContains("task_manager.middleware.task_identification.test.command", $this->getMiddlewareIds($container, "test.command"));
+		self::assertContains("task_manager.middleware.task_identification.test.query", $this->getMiddlewareIds($container, "test.query"));
+		self::assertSame(array_column(self::DEFAULT_MIDDLEWARE, "id"), $this->getMiddlewareIds($container, "command.test.bus"));
+		self::assertSame(array_column(self::DEFAULT_MIDDLEWARE, "id"), $this->getMiddlewareIds($container, "testbus"));
+		self::assertFalse($container->hasDefinition("task_manager.middleware.task_identification.test.custom"));
+	}
+
+	public function testWildcardWithoutMatch () : void
+	{
+		$container = $this->process(["missing.*"]);
+
+		self::assertSame(array_column(self::DEFAULT_MIDDLEWARE, "id"), $this->getMiddlewareIds($container, "command.bus"));
+		self::assertSame(array_column(self::DEFAULT_MIDDLEWARE, "id"), $this->getMiddlewareIds($container, "query.bus"));
+	}
+
 	public function testUnknownBus () : void
 	{
-		$this->expectException(InvalidArgumentException::class);
-		$this->expectExceptionMessage("unknown bus 'missing.bus'");
+		$container = $this->process(["missing.bus", "query.bus"]);
 
-		$this->process(["missing.bus"]);
+		self::assertSame(array_column(self::DEFAULT_MIDDLEWARE, "id"), $this->getMiddlewareIds($container, "command.bus"));
+		self::assertContains("task_manager.middleware.task_identification.query.bus", $this->getMiddlewareIds($container, "query.bus"));
+		self::assertFalse($container->hasDefinition("task_manager.middleware.task_identification.missing.bus"));
+		self::assertStringContainsString(
+			"unknown bus 'missing.bus', skipping it",
+			implode("\n", $container->getCompiler()->getLog()),
+		);
 	}
 }
