@@ -15,7 +15,11 @@ final readonly class BundleConfig
 		SendEmailMessage::class,
 	];
 
+	/** @var string[] the classes / interfaces of all messages, that are ignored in the task log */
+	private array $ignoredMessages;
+
 	/**
+	 * @param string[] $ignoredMessages the additional classes / interfaces of the messages, that are ignored in the task log
 	 */
 	public function __construct (
 		/** @var string[] */
@@ -24,9 +28,11 @@ final readonly class BundleConfig
 		public array $failureTransports = [],
 		/** @var class-string[] */
 		public array $taskClasses = [],
-		/** @var string[] the additional classes / interfaces of the messages, that are ignored in the task log */
-		private array $ignoredMessages = [],
-	) {}
+		array $ignoredMessages = [],
+	)
+	{
+		$this->ignoredMessages = [...self::ALWAYS_IGNORED_MESSAGES, ...$ignoredMessages];
+	}
 
 	/**
 	 * Returns whether the message must not be stored in the task log.
@@ -34,7 +40,7 @@ final readonly class BundleConfig
 	public function isIgnoredMessage (object $message) : bool
 	{
 		return array_any(
-			[...self::ALWAYS_IGNORED_MESSAGES, ...$this->ignoredMessages],
+			$this->ignoredMessages,
 			static fn (string $ignoredMessage) => is_a($message, $ignoredMessage),
 		);
 	}
