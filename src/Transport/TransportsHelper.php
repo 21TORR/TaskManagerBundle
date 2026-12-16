@@ -136,6 +136,7 @@ final readonly class TransportsHelper
 		{
 			self::INTERNAL_TRANSPORT_NAME === $queueName => "internal queue of the task manager",
 			str_starts_with($queueName, "scheduler_") => "scheduler queue",
+			$this->bundleConfig->isOpaqueTransport($queueName) => "opaque transport, its messages are no tasks (configured in `task_manager.opaque_transports`)",
 			$transport instanceof SyncTransport => "uses a sync transport, tasks are handled directly and never queued",
 			default => null,
 		};

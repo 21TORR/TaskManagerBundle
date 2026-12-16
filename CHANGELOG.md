@@ -5,6 +5,7 @@
 * (improvement) Unknown buses in `task_manager.autoinstall_on_buses` are skipped and logged in the container compile log, instead of throwing an exception.
 * (feature) Add `task_manager.log.ignored_messages` with the classes (or their parent classes / interfaces) of messages, that are not stored in the task log.
 * (bug) Never store emails of the Symfony mailer in the task log, as they contain personal data and sending emails with binary attachments failed.
+* (feature) Add new option `task_manager.opaque_transports` for transports that don't contain `Task`s and can't be updated by the task manager itself.
 * (bug) Only generate a Task Log entry for received messages that should be re-dispatched using `RedispatchStamp` + `TrustStamp` to a transport.
 
 
