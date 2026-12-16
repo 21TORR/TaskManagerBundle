@@ -19,7 +19,8 @@ final readonly class BundleConfig
 	private array $ignoredMessages;
 
 	/**
-	 * @param string[] $ignoredMessages the additional classes / interfaces of the messages, that are ignored in the task log
+	 * @param string[] $ignoredMessages  the additional classes / interfaces of the messages, that are ignored in the task log
+	 * @param string[] $opaqueTransports the names of the transports, whose messages are opaque to the task manager (`*` as wildcard)
 	 */
 	public function __construct (
 		/** @var string[] */
@@ -29,6 +30,8 @@ final readonly class BundleConfig
 		/** @var class-string[] */
 		public array $taskClasses = [],
 		array $ignoredMessages = [],
+		/** @var string[] */
+		public array $opaqueTransports = [],
 	)
 	{
 		$this->ignoredMessages = [...self::ALWAYS_IGNORED_MESSAGES, ...$ignoredMessages];
@@ -42,6 +45,21 @@ final readonly class BundleConfig
 		return array_any(
 			$this->ignoredMessages,
 			static fn (string $ignoredMessage) => is_a($message, $ignoredMessage),
+		);
+	}
+
+	/**
+	 * Returns whether the messages of the transport are opaque to the task manager (e.g. Kafka topics), so that it is
+	 * no queue of the task manager.
+	 */
+	public function isOpaqueTransport (string $transportName) : bool
+	{
+		return array_any(
+			$this->opaqueTransports,
+			static fn (string $pattern) => 1 === preg_match(
+				\sprintf("~^%s$~", str_replace("\\*", ".*", preg_quote($pattern, "~"))),
+				$transportName,
+			),
 		);
 	}
 }

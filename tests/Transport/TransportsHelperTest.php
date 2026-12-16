@@ -4,6 +4,7 @@ namespace Tests\Torr\TaskManager\Transport;
 
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocatorInterface;
 use Torr\TaskManager\Config\BundleConfig;
 use Torr\TaskManager\Transport\TransportsHelper;
@@ -49,5 +50,32 @@ final class TransportsHelperTest extends TestCase
 			"test",
 			"test2",
 		], $helper->getOrderedQueueNames());
+	}
+
+	/**
+	 *
+	 */
+	public function testOpaqueTransportsAreNoQueues () : void
+	{
+		$transport = new InMemoryTransport();
+		$helper = new TransportsHelper(
+			new ServiceLocator([
+				"app" => static fn () => $transport,
+				"kafka.users" => static fn () => $transport,
+				"kafka.init.users" => static fn () => $transport,
+				"kafka_other" => static fn () => $transport,
+				"sap" => static fn () => $transport,
+			]),
+			new BundleConfig(["app"], opaqueTransports: ["kafka.*", "sap"]),
+			self::createStub(SendersLocatorInterface::class),
+		);
+
+		[$queues, $skipped] = $helper->getQueues();
+
+		self::assertSame(["app", "kafka_other"], array_keys($queues));
+		self::assertSame(["kafka.users", "kafka.init.users", "sap"], array_keys($skipped));
+		self::assertStringContainsString("opaque transport", $skipped["sap"]);
+		// they are still transports the workers consume
+		self::assertSame(["app", "kafka.users", "kafka.init.users", "kafka_other", "sap"], $helper->getOrderedQueueNames());
 	}
 }

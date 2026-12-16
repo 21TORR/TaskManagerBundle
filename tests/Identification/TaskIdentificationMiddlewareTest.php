@@ -18,6 +18,8 @@ use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 use Symfony\Component\Messenger\Middleware\SendMessageMiddleware;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
+use Symfony\Component\Messenger\Stamp\RedispatchStamp;
+use Symfony\Component\Messenger\Stamp\TrustStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Messenger\Transport\Sender\SenderInterface;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocatorInterface;
@@ -535,6 +537,66 @@ final class TaskIdentificationMiddlewareTest extends TestCase
 		$this->handleInWorker($bus, $message, "my-task-id");
 
 		self::assertCount(1, $this->fetchRuns());
+	}
+
+	/**
+	 * A transport that yields messages created in this process (e.g. the scheduler) lets the worker send them to their
+	 * senders: they are only queued there and handled later by the worker of their queue.
+	 */
+	public function testRedispatchedMessageIsOnlyQueued () : void
+	{
+		$message = new ExampleMessage();
+		$handled = 0;
+		$bus = $this->createBus($message, [static function () use (&$handled) : void { ++$handled; }], self::TRANSPORT_ASYNC);
+
+		$bus->dispatch(new Envelope($message, [
+			new ReceivedStamp("scheduler_default"),
+			new RedispatchStamp(),
+			TrustStamp::trusted(),
+		]));
+
+		self::assertSame(0, $handled);
+		$log = $this->fetchLog();
+		self::assertCount(0, $log->runs);
+		self::assertNull($log->getStatus());
+	}
+
+	/**
+	 * Only trusted envelopes are redispatched (see `SendMessageMiddleware`), all others are handled right away.
+	 */
+	public function testUntrustedRedispatchedMessageIsHandled () : void
+	{
+		$message = new ExampleMessage();
+		$bus = $this->createBus($message, [static fn () => "done"], self::TRANSPORT_ASYNC);
+
+		$bus->dispatch(new Envelope($message, [
+			new ReceivedStamp(self::TRANSPORT_ASYNC),
+			new RedispatchStamp(),
+			TrustStamp::untrusted(),
+		]));
+
+		$runs = $this->fetchRuns();
+		self::assertCount(1, $runs);
+		self::assertTrue($runs[0]->success);
+	}
+
+	/**
+	 * Without senders, the `SendMessageMiddleware` handles redispatched messages right away.
+	 */
+	public function testRedispatchedMessageWithoutSendersIsHandled () : void
+	{
+		$message = new ExampleMessage();
+		$bus = $this->createBus($message, [static fn () => "done"]);
+
+		$bus->dispatch(new Envelope($message, [
+			new ReceivedStamp("scheduler_default"),
+			new RedispatchStamp(),
+			TrustStamp::trusted(),
+		]));
+
+		$runs = $this->fetchRuns();
+		self::assertCount(1, $runs);
+		self::assertTrue($runs[0]->success);
 	}
 
 	/**

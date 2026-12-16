@@ -57,4 +57,26 @@ final class TaskManagerBundleConfigurationTest extends TestCase
 
 		self::assertSame($expected, $processed["log"]["ignored_messages"]);
 	}
+
+	/**
+	 *
+	 */
+	public static function provideOpaqueTransports () : iterable
+	{
+		yield "default" => [[], []];
+		yield "null" => [["opaque_transports" => null], []];
+		yield "explicit" => [["opaque_transports" => ["kafka.*", "sap"]], ["kafka.*", "sap"]];
+	}
+
+	/**
+	 * @param array<string, mixed> $config
+	 * @param list<string>         $expected
+	 */
+	#[DataProvider("provideOpaqueTransports")]
+	public function testOpaqueTransports (array $config, array $expected) : void
+	{
+		$processed = (new Processor())->processConfiguration(new TaskManagerBundleConfiguration(), [$config]);
+
+		self::assertSame($expected, $processed["opaque_transports"]);
+	}
 }

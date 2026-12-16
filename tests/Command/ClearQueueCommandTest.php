@@ -136,6 +136,30 @@ final class ClearQueueCommandTest extends TestCase
 	}
 
 	/**
+	 * Clearing opaque transports (e.g. Kafka) via `get()` would consume their messages.
+	 */
+	public function testOpaqueTransportsAreNeverCleared () : void
+	{
+		$app = ListableTestTransport::withMessages(2);
+		$kafka = new InMemoryTransport();
+		$kafka->send(new Envelope(new \stdClass()));
+
+		[$tester] = $this->createTester(
+			["app" => $app, "kafka.users" => $kafka],
+			opaqueTransports: ["kafka.*"],
+		);
+
+		self::assertSame(Command::SUCCESS, $tester->execute(["--all" => true, "--force" => true]));
+		self::assertSame(0, $app->getMessageCount());
+		self::assertSame(1, $kafka->getMessageCount());
+		self::assertCount(0, $kafka->getRejected());
+
+		self::assertSame(Command::FAILURE, $tester->execute(["queues" => ["kafka.users"], "--force" => true]));
+		self::assertStringContainsString("Can't clear queue 'kafka.users': opaque transport", $tester->getDisplay());
+		self::assertSame(1, $kafka->getMessageCount());
+	}
+
+	/**
 	 *
 	 */
 	public function testExplainsWhyNoQueuesCanBeCleared () : void
@@ -234,6 +258,7 @@ final class ClearQueueCommandTest extends TestCase
 	/**
 	 * @param array<string, TransportInterface> $transports
 	 * @param string[]                          $failureTransports
+	 * @param string[]                          $opaqueTransports
 	 *
 	 * @return array{CommandTester, ArrayAdapter}
 	 */
@@ -241,6 +266,7 @@ final class ClearQueueCommandTest extends TestCase
 		array $transports,
 		array $failureTransports = [],
 		EventDispatcher $dispatcher = new EventDispatcher(),
+		array $opaqueTransports = [],
 	) : array
 	{
 		$helper = new TransportsHelper(
@@ -248,7 +274,7 @@ final class ClearQueueCommandTest extends TestCase
 				static fn (TransportInterface $transport) => static fn () => $transport,
 				$transports,
 			)),
-			new BundleConfig([], $failureTransports),
+			new BundleConfig([], $failureTransports, opaqueTransports: $opaqueTransports),
 			self::createStub(SendersLocatorInterface::class),
 		);
 

@@ -13,6 +13,8 @@ use Symfony\Component\Messenger\Middleware\StackInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\NoAutoAckStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
+use Symfony\Component\Messenger\Stamp\RedispatchStamp;
+use Symfony\Component\Messenger\Stamp\TrustStamp;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocatorInterface;
 use Torr\TaskManager\Config\BundleConfig;
 use Torr\TaskManager\Director\ActiveRun;
@@ -132,8 +134,9 @@ readonly class TaskIdentificationMiddleware implements MiddlewareInterface
 	 */
 	private function isHandledInThisPass (Envelope $envelope) : bool
 	{
-		// received messages are never sent again
-		if (null !== $envelope->last(ReceivedStamp::class))
+		// Received messages are never sent again, unless the transport asks the worker to redispatch them (e.g. the
+		// scheduler transport): then they are only sent to their senders, like in the `SendMessageMiddleware`.
+		if (null !== $envelope->last(ReceivedStamp::class) && !$this->isRedispatched($envelope))
 		{
 			return true;
 		}
@@ -144,6 +147,15 @@ readonly class TaskIdentificationMiddleware implements MiddlewareInterface
 		}
 
 		return true;
+	}
+
+	/**
+	 * Returns whether a received message is sent to its senders instead of being handled.
+	 */
+	private function isRedispatched (Envelope $envelope) : bool
+	{
+		return null !== $envelope->last(RedispatchStamp::class)
+			&& TrustStamp::isEnvelopeTrusted($envelope);
 	}
 
 	/**
