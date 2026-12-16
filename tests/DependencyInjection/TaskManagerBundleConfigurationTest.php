@@ -35,4 +35,26 @@ final class TaskManagerBundleConfigurationTest extends TestCase
 
 		self::assertSame($expected, $processed["autoinstall_on_buses"]);
 	}
+
+	/**
+	 *
+	 */
+	public static function provideIgnoredMessages () : iterable
+	{
+		yield "default" => [[], []];
+		yield "null" => [["log" => ["ignored_messages" => null]], []];
+		yield "explicit" => [["log" => ["ignored_messages" => ["App\\Message"]]], ["App\\Message"]];
+	}
+
+	/**
+	 * @param array<string, mixed> $config
+	 * @param list<string>         $expected
+	 */
+	#[DataProvider("provideIgnoredMessages")]
+	public function testIgnoredMessages (array $config, array $expected) : void
+	{
+		$processed = (new Processor())->processConfiguration(new TaskManagerBundleConfiguration(), [$config]);
+
+		self::assertSame($expected, $processed["log"]["ignored_messages"]);
+	}
 }

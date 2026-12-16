@@ -40,6 +40,11 @@ final class TaskManagerBundleConfiguration implements ConfigurationInterface
 							->defaultValue(1000)
 							->info("The max number of log entries, before they are automatically cleaned.")
 						->end()
+						->arrayNode("ignored_messages")
+							->info("The classes (or their parent classes / interfaces) of the messages, that should not get stored in the task log.")
+							->defaultValue([])
+							->scalarPrototype()->end()
+						->end()
 					->end()
 				->end()
 			->end();
