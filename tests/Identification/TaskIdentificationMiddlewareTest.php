@@ -3,9 +3,12 @@
 namespace Tests\Torr\TaskManager\Identification;
 
 use Doctrine\ORM\EntityManager;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\Mailer\Messenger\SendEmailMessage;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\Handler\HandlerDescriptor;
@@ -19,12 +22,14 @@ use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Symfony\Component\Messenger\Transport\Sender\SenderInterface;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocatorInterface;
 use Symfony\Component\Messenger\Transport\Sync\SyncTransport;
+use Symfony\Component\Mime\Email;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
 use Symfony\Component\Serializer\Serializer;
 use Tests\Torr\TaskManager\Fixtures\ExampleTask;
 use Tests\Torr\TaskManager\Fixtures\TestEntityManagerFactory;
 use Tests\Torr\TaskManager\Identification\Fixtures\ExampleMessage;
+use Torr\TaskManager\Config\BundleConfig;
 use Torr\TaskManager\Director\ActiveRunRegistry;
 use Torr\TaskManager\Director\TaskDirector;
 use Torr\TaskManager\Entity\TaskLog;
@@ -33,6 +38,7 @@ use Torr\TaskManager\Identification\TaskIdentificationMiddleware;
 use Torr\TaskManager\Identification\TaskIdStamp;
 use Torr\TaskManager\Model\TaskLogModel;
 use Torr\TaskManager\Normalizer\TaskDetailsNormalizer;
+use Torr\TaskManager\Task\Task;
 
 /**
  * @internal
@@ -61,9 +67,10 @@ final class TaskIdentificationMiddlewareTest extends TestCase
 	// region Helpers
 	/**
 	 * @param list<callable|HandlerDescriptor> $handlers
-	 * @param self::TRANSPORT_*|null           $transport the transport the message is routed to (null = not routed)
+	 * @param self::TRANSPORT_*|null           $transport       the transport the message is routed to (null = not routed)
+	 * @param list<string>                     $ignoredMessages
 	 */
-	private function createBus (object $message, array $handlers, ?string $transport = null) : MessageBus
+	private function createBus (object $message, array $handlers, ?string $transport = null, array $ignoredMessages = []) : MessageBus
 	{
 		$handlersLocator = new HandlersLocator([$message::class => $handlers]);
 		$sendersLocator = new class() implements SendersLocatorInterface {
@@ -88,6 +95,7 @@ final class TaskIdentificationMiddlewareTest extends TestCase
 				$sendersLocator,
 				$this->activeRuns,
 				new NullLogger(),
+				new BundleConfig([], ignoredMessages: $ignoredMessages),
 			),
 			new SendMessageMiddleware($sendersLocator),
 			new HandleMessageMiddleware($handlersLocator),
@@ -527,5 +535,83 @@ final class TaskIdentificationMiddlewareTest extends TestCase
 		$this->handleInWorker($bus, $message, "my-task-id");
 
 		self::assertCount(1, $this->fetchRuns());
+	}
+
+	/**
+	 *
+	 */
+	public static function provideIgnoredMessage () : iterable
+	{
+		$email = new Email()
+			->from("from@example.com")
+			->to("to@example.com")
+			->attach("\xff\xfe", "binary");
+
+		yield "email (by default)" => [new SendEmailMessage($email), []];
+		yield "class" => [new ExampleMessage(), [ExampleMessage::class]];
+		yield "parent class" => [new ExampleTask("example"), [Task::class]];
+	}
+
+	/**
+	 * @param list<string> $ignoredMessages
+	 */
+	#[DataProvider("provideIgnoredMessage")]
+	public function testIgnoredMessageIsHandledWithoutLog (object $message, array $ignoredMessages) : void
+	{
+		$handled = 0;
+		$bus = $this->createBus($message, [static function () use (&$handled) : void { ++$handled; }], null, $ignoredMessages);
+
+		$bus->dispatch($message);
+
+		self::assertSame(1, $handled);
+		self::assertCount(0, $this->entityManager->getRepository(TaskLog::class)->findAll());
+	}
+
+	/**
+	 * @param list<string> $ignoredMessages
+	 */
+	#[DataProvider("provideIgnoredMessage")]
+	public function testIgnoredMessageIsQueuedAndHandledInWorkerWithoutLog (object $message, array $ignoredMessages) : void
+	{
+		$handled = 0;
+		$bus = $this->createBus($message, [static function () use (&$handled) : void { ++$handled; }], self::TRANSPORT_ASYNC, $ignoredMessages);
+
+		// only queued here, so it must only be handled once in total
+		$bus->dispatch($message);
+		$this->handleInWorker($bus, $message);
+
+		self::assertSame(1, $handled);
+		self::assertCount(0, $this->entityManager->getRepository(TaskLog::class)->findAll());
+	}
+
+	/**
+	 *
+	 */
+	public function testOtherMessagesAreLoggedWithIgnoredMessages () : void
+	{
+		$message = new ExampleMessage();
+		$bus = $this->createBus($message, [static fn () => "done"], null, [ExampleTask::class]);
+
+		$bus->dispatch($message);
+
+		self::assertCount(1, $this->fetchRuns());
+	}
+
+	/**
+	 *
+	 */
+	public function testStartingRunOfIgnoredTaskIsNoError () : void
+	{
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects(self::never())->method("critical");
+
+		$director = new TaskDirector(
+			$this->activeRuns,
+			$logger,
+			new NullOutput(),
+			new BundleConfig([], ignoredMessages: [ExampleTask::class]),
+		);
+
+		$director->startRun(new ExampleTask("example"))->finish(true);
 	}
 }

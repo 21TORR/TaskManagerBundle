@@ -27,7 +27,8 @@ class TaskManagerBundleExtension extends BundleExtension implements PrependExten
 		$config = $this->processConfiguration(new TaskManagerBundleConfiguration(), $configs);
 
 		$container->getDefinition(BundleConfig::class)
-			->setArgument('$sortedQueues', $config["queues"]);
+			->setArgument('$sortedQueues', $config["queues"])
+			->setArgument('$ignoredMessages', $config["log"]["ignored_messages"]);
 
 		$container->setParameter(RegisterTaskIdentificationMiddlewareCompilerPass::BUSES_PARAMETER, $config["autoinstall_on_buses"]);
 

@@ -14,6 +14,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\NoAutoAckStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Symfony\Component\Messenger\Transport\Sender\SendersLocatorInterface;
+use Torr\TaskManager\Config\BundleConfig;
 use Torr\TaskManager\Director\ActiveRun;
 use Torr\TaskManager\Director\ActiveRunRegistry;
 use Torr\TaskManager\Model\TaskLogModel;
@@ -38,13 +39,14 @@ readonly class TaskIdentificationMiddleware implements MiddlewareInterface
 		private SendersLocatorInterface $sendersLocator,
 		private ActiveRunRegistry $activeRuns,
 		private LoggerInterface $logger,
+		private BundleConfig $config,
 	) {}
 
 	/**
 	 */
 	public function handle (Envelope $envelope, StackInterface $stack) : Envelope
 	{
-		if (!$this->isHandledLocally($envelope))
+		if ($this->config->isIgnoredMessage($envelope->getMessage()) || !$this->isHandledLocally($envelope))
 		{
 			return $stack->next()->handle($envelope, $stack);
 		}

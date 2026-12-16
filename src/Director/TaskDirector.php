@@ -4,6 +4,7 @@ namespace Torr\TaskManager\Director;
 
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use Torr\TaskManager\Config\BundleConfig;
 use Torr\TaskManager\Task\Task;
 
 final readonly class TaskDirector
@@ -15,6 +16,7 @@ final readonly class TaskDirector
 		private ActiveRunRegistry $activeRuns,
 		private LoggerInterface $logger,
 		private ?OutputInterface $mainOutput = null,
+		private ?BundleConfig $config = null,
 	) {}
 
 	/**
@@ -26,7 +28,8 @@ final readonly class TaskDirector
 	{
 		$activeRun = $this->activeRuns->get($task);
 
-		if (null === $activeRun)
+		// ignored tasks never have a run
+		if (null === $activeRun && true !== $this->config?->isIgnoredMessage($task))
 		{
 			$this->logger->critical("Could not find the run of the task of type {type}", [
 				"type" => get_debug_type($task),
