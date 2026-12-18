@@ -60,5 +60,9 @@ final readonly class WorkerInfo
 		 * The limits the worker was started with
 		 */
 		public WorkerLimits $limits = new WorkerLimits(),
+		/**
+		 * The PID namespace of the worker process (see `PidNamespace`), `null` if there is none or it is unknown
+		 */
+		public ?string $pidNamespace = null,
 	) {}
 }

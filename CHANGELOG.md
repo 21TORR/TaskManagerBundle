@@ -1,3 +1,9 @@
+5.5.1
+=====
+
+* (bug) Only check the process of a worker on the same host, if it also runs in the same PID namespace. Containers of the same Kubernetes pod share the hostname, but not their PIDs, so running workers in sidecar containers were hidden in the worker list.
+
+
 5.5.0
 =====
 
