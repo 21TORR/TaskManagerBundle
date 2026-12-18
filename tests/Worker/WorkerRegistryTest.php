@@ -132,4 +132,30 @@ final class WorkerRegistryTest extends TestCase
 
 		self::assertSame(["other-container"], $this->getIds($registry));
 	}
+
+	/**
+	 * Entries written by workers without the PID namespace (before the update) are unserialized with an
+	 * uninitialized property, which must not break the list.
+	 */
+	public function testWorkerWrittenBeforeThePidNamespaceWasAddedIsListed () : void
+	{
+		if (false === gethostname())
+		{
+			self::markTestSkipped("Requires the hostname.");
+		}
+
+		$serialized = serialize($this->createWorker("old", hostname: gethostname(), pid: (int) getmypid()));
+		$serialized = preg_replace_callback(
+			'~^O:(\\d+):"([^"]+)":(\\d+):~',
+			static fn (array $matches) => \sprintf('O:%d:"%s":%d:', $matches[1], $matches[2], (int) $matches[3] - 1),
+			str_replace('s:12:"pidNamespace";N;', "", $serialized),
+		);
+		$worker = unserialize((string) $serialized);
+		self::assertInstanceOf(WorkerInfo::class, $worker);
+
+		$registry = new WorkerRegistry(new ArrayAdapter());
+		$registry->save($worker);
+
+		self::assertSame(["old"], $this->getIds($registry));
+	}
 }

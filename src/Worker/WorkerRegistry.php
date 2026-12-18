@@ -172,7 +172,8 @@ final readonly class WorkerRegistry
 		// Containers of the same pod share the hostname, but not the PIDs, so the PID namespace has to match as well.
 		if (
 			$worker->hostname === gethostname()
-			&& $worker->pidNamespace === PidNamespace::current()
+			// entries written before the namespace was added don't have the (uninitialized) property
+			&& ($worker->pidNamespace ?? null) === PidNamespace::current()
 			&& \function_exists("posix_kill")
 			&& \function_exists("posix_get_last_error")
 		)
