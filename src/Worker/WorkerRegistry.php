@@ -18,6 +18,9 @@ use function Symfony\Component\Clock\now;
  * self-healing though: every heartbeat checks that the worker is still in the index and re-adds it if not.
  *
  * As the data is stored in the app cache, only workers that share the same cache are visible.
+ *
+ * The process of a worker is only checked directly, if it runs on the same host and in the same PID namespace
+ * (see `PidNamespace`). All other workers are only removed once their heartbeat is outdated.
  */
 final readonly class WorkerRegistry
 {
@@ -165,8 +168,14 @@ final readonly class WorkerRegistry
 			return false;
 		}
 
-		// if the worker runs on this host, we can directly check whether the process still exists
-		if ($worker->hostname === gethostname() && \function_exists("posix_kill") && \function_exists("posix_get_last_error"))
+		// if the worker runs on this host, we can directly check whether the process still exists.
+		// Containers of the same pod share the hostname, but not the PIDs, so the PID namespace has to match as well.
+		if (
+			$worker->hostname === gethostname()
+			&& $worker->pidNamespace === PidNamespace::current()
+			&& \function_exists("posix_kill")
+			&& \function_exists("posix_get_last_error")
+		)
 		{
 			// signal 0 doesn't send a signal, but only checks if the process exists.
 			// EPERM (1) means that the process exists, but is owned by another user.

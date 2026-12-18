@@ -5,6 +5,7 @@ namespace Tests\Torr\TaskManager\Worker;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Torr\TaskManager\Worker\PidNamespace;
 use Torr\TaskManager\Worker\WorkerInfo;
 use Torr\TaskManager\Worker\WorkerRegistry;
 
@@ -23,6 +24,7 @@ final class WorkerRegistryTest extends TestCase
 		bool $isBusy = false,
 		string $hostname = "other-host",
 		int $pid = 1,
+		?string $pidNamespace = null,
 	) : WorkerInfo
 	{
 		return new WorkerInfo(
@@ -34,6 +36,7 @@ final class WorkerRegistryTest extends TestCase
 			startedAt: now(),
 			lastSeenAt: now(),
 			isBusy: $isBusy,
+			pidNamespace: $pidNamespace,
 		);
 	}
 
@@ -106,10 +109,27 @@ final class WorkerRegistryTest extends TestCase
 		}
 
 		$registry = new WorkerRegistry(new ArrayAdapter());
-		$registry->save($this->createWorker("running", hostname: gethostname(), pid: (int) getmypid()));
+		$registry->save($this->createWorker("running", hostname: gethostname(), pid: (int) getmypid(), pidNamespace: PidNamespace::current()));
 		// PIDs are limited to 99999 / 4194304 on macOS / Linux
-		$registry->save($this->createWorker("crashed", hostname: gethostname(), pid: 2_000_000_000));
+		$registry->save($this->createWorker("crashed", hostname: gethostname(), pid: 2_000_000_000, pidNamespace: PidNamespace::current()));
 
 		self::assertSame(["running"], $this->getIds($registry));
+	}
+
+	/**
+	 * Containers of the same pod share the hostname, but have their own PIDs: a PID of another container
+	 * says nothing about whether the worker runs, so it must not be checked.
+	 */
+	public function testWorkerOnThisHostInAnotherPidNamespaceIsKept () : void
+	{
+		if (false === gethostname())
+		{
+			self::markTestSkipped("Requires the hostname.");
+		}
+
+		$registry = new WorkerRegistry(new ArrayAdapter());
+		$registry->save($this->createWorker("other-container", hostname: gethostname(), pid: 2_000_000_000, pidNamespace: "pid:[1]"));
+
+		self::assertSame(["other-container"], $this->getIds($registry));
 	}
 }

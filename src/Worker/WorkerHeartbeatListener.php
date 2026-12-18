@@ -74,6 +74,7 @@ final class WorkerHeartbeatListener
 			memoryUsage: memory_get_usage(true),
 			availableMemory: WorkerLimits::parseBytes((string) \ini_get("memory_limit")),
 			limits: $this->limits ?? new WorkerLimits(),
+			pidNamespace: PidNamespace::current(),
 		);
 
 		$this->persist();
@@ -208,6 +209,7 @@ final class WorkerHeartbeatListener
 			memoryUsage: $worker->memoryUsage,
 			availableMemory: $worker->availableMemory,
 			limits: $worker->limits,
+			pidNamespace: $worker->pidNamespace,
 		);
 	}
 
@@ -241,6 +243,7 @@ final class WorkerHeartbeatListener
 			memoryUsage: memory_get_usage(true),
 			availableMemory: $worker->availableMemory,
 			limits: $worker->limits,
+			pidNamespace: $worker->pidNamespace,
 		);
 		$this->lastHeartbeat = time();
 
